@@ -104,7 +104,7 @@ public:
   uint8_t _displaycontrol;
   uint8_t _displaymode;
 
-  //iquidCrystalライブラリ内でprivateで宣言されているためコピーして使用
+  //LiquidCrystalライブラリ内でprivateで宣言されているためコピーして使用
   void pulseEnable(void) {
     digitalWrite(_enable_pin, LOW);
     delayMicroseconds(1);    
