@@ -2,7 +2,7 @@
 //cdplay-esp32
 //https://github.com/darekasan/cdplay-esp32
 #define PRGNAME "cdplay-esp32"
-#define VERSION "ver.20261218.01"
+#define VERSION "ver.20261218.02"
 
 /*
 ・ハードウェア
@@ -2066,7 +2066,7 @@ static void drawUi() {
       default: break;
     }
     if (isOpeningTray) {
-      statusText = "OPENING TRAY   "; 
+      statusText = "OPENING TRAY    "; 
     }
     lcd.setCursor(0, 0);
     lcd.print(statusText);
