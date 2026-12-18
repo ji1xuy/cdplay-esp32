@@ -2,7 +2,7 @@
 //cdplay-esp32
 //https://github.com/darekasan/cdplay-esp32
 #define PRGNAME "cdplay-esp32"
-#define VERSION "ver.20261218.03"
+#define VERSION "ver.20261218.04"
 
 /*
 ・ハードウェア
@@ -2213,7 +2213,7 @@ static void drawUi() {
         } else {
           from = 0;  // 右端までスクロールしたため元に戻す
         }
-        // スクロールの最初と最後たけ表示を長くする
+        // スクロールの最初と最後だけ表示を長くする
         loopMax = loopMaxCount == 1 ? 30 : from == 0 ? 30 : 5;
       }
       loop++;
