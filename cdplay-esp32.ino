@@ -2,7 +2,7 @@
 //cdplay-esp32
 //https://github.com/darekasan/cdplay-esp32
 #define PRGNAME "cdplay-esp32"
-#define VERSION "ver.20261218.00"
+#define VERSION "ver.20261218.01"
 
 /*
 ・ハードウェア
@@ -514,7 +514,7 @@ enum class PlayerStatus : uint8_t {
   Stopped,
   Error
 };
-static bool isOpenningTray = false;
+static bool isOpeningTray = false;
 static volatile PlayerStatus playerStatus = PlayerStatus::WaitingDrive;
 static volatile PlayerStatus prevPlayerStatus = PlayerStatus::Playing;  // 追加
 
@@ -1882,7 +1882,7 @@ static void handleUiButtons() {
       lcd.print("TRAY OPEN       ");
       delay(2000);
       scheduleScsiCommand(ScsiCommand::TrayOpen, 0);
-      isOpenningTray = true;
+      isOpeningTray = true;
     } 
   }
 
@@ -2053,20 +2053,20 @@ static void drawUi() {
   if (status == PlayerStatus::WaitingDrive || status == PlayerStatus::CheckingDisc || 
     status == PlayerStatus::WaitingDisc || status == PlayerStatus::SpinningUp ||
     status == PlayerStatus::ReadingToc || status == PlayerStatus::Buffering || 
-    status == PlayerStatus::Error || isOpenningTray) {
+    status == PlayerStatus::Error || isOpeningTray) {
     const char *statusText = "PLEASE WAIT     ";
     switch (status) {
       case PlayerStatus::WaitingDrive: statusText = "WAITING DRIVE   "; break;
       case PlayerStatus::CheckingDisc: statusText = "CHECKING DISC    "; break;
-      case PlayerStatus::WaitingDisc: statusText = "NO DISC         "; isOpenningTray = false; break;
+      case PlayerStatus::WaitingDisc: statusText = "NO DISC         "; isOpeningTray = false; break;
       case PlayerStatus::SpinningUp: statusText = "SPINNING UP     "; break;
       case PlayerStatus::ReadingToc: statusText = "READING TOC     "; break;
       case PlayerStatus::Buffering: statusText = "BUFFERING AUDIO "; break;
       case PlayerStatus::Error: statusText = "ERROR           "; break;
       default: break;
     }
-    if (isOpenningTray) {
-      statusText = "OPENNING TRAY   "; 
+    if (isOpeningTray) {
+      statusText = "OPENING TRAY   "; 
     }
     lcd.setCursor(0, 0);
     lcd.print(statusText);
