@@ -2,7 +2,7 @@
 //cdplay-esp32
 //https://github.com/darekasan/cdplay-esp32
 #define PRGNAME "cdplay-esp32"
-#define VERSION "ver.20261121.00"
+#define VERSION "ver.20261218.00"
 
 /*
 ・ハードウェア
@@ -369,6 +369,7 @@ static constexpr int BUTTON_UP_PIN = 10;
 static constexpr int BUTTON_DOWN_PIN = 11;
 static constexpr int BUTTON_ACTION_PIN = 12;
 static constexpr int BUTTON_MODE_PIN = 13;
+static constexpr int BUTTON_EJECT_PIN = 14;
 static constexpr size_t CDDA_SECTOR_BYTES = 2352;
 // About 533 ms of protection against seek/retry delays caused by vibration.
 static constexpr size_t AUDIO_PREBUFFER_SECTORS = 40;
@@ -513,6 +514,7 @@ enum class PlayerStatus : uint8_t {
   Stopped,
   Error
 };
+static bool isOpenningTray = false;
 static volatile PlayerStatus playerStatus = PlayerStatus::WaitingDrive;
 static volatile PlayerStatus prevPlayerStatus = PlayerStatus::Playing;  // 追加
 
@@ -555,7 +557,7 @@ enum class BotPhase : uint8_t {
   Csw,
 };
 static BotPhase botPhase = BotPhase::Idle;
-static bool setSpeed = false;  //追加
+static bool setCdSpeed = false;  //追加
 
 enum class ScsiCommand : uint8_t {
   Inquiry,
@@ -564,7 +566,10 @@ enum class ScsiCommand : uint8_t {
   ReadTocHeader,
   ReadToc,
   ReadCd,
-  SetCdSpeed2x  // 追加
+  SetCdSpeed2x,  // 追加
+  Unlock, // 追加
+  TrayOpen, // 追加
+  TrayClose, // 追加
 };
 static ScsiCommand scsiCommand = ScsiCommand::Inquiry;
 static ScsiCommand commandBeforeSense = ScsiCommand::TestUnitReady;
@@ -579,7 +584,7 @@ static void audioOutputTask(void *) {
       vTaskDelay(pdMS_TO_TICKS(10));
     }
     if (playbackAbort) {
-      vTaskDelay(pdMS_TO_TICKS(5));
+      vTaskDelay(pdMS_TO_TICKS(5)); //追加
       xStreamBufferReset(audioBuffer);
       continue;
     }
@@ -641,7 +646,7 @@ static void audioOutputTask(void *) {
       }
     }
     if (playbackAbort) {
-      vTaskDelay(pdMS_TO_TICKS(5));
+      vTaskDelay(pdMS_TO_TICKS(5)); //追加
       memset(chunk, 0, sizeof(chunk));
       i2s.write(chunk, sizeof(chunk));
       if (!userStopRequested) playbackFinished = false;
@@ -1135,6 +1140,9 @@ static const char *scsiCommandName(ScsiCommand command) {
     case ScsiCommand::ReadToc: return "READ TOC/PMA/ATIP";
     case ScsiCommand::ReadCd: return "READ CD";
     case ScsiCommand::SetCdSpeed2x: return "SET CD SPEED";
+    case ScsiCommand::Unlock: return "PREVENT ALLOW MEDIUM REMOVAL";
+    case ScsiCommand::TrayOpen: return "START STOP UNIT";
+    case ScsiCommand::TrayClose: return "START STOP UNIT";
   }
   return "unknown";
 }
@@ -1218,11 +1226,9 @@ static void handleBotTransfer(usb_transfer_t *transfer) {
       botPhase = BotPhase::Idle;
       if (completedCommand == ScsiCommand::SetCdSpeed2x) {
         if (commandPassed) {
-          setSpeed = true;
-          //Serial.println("[DEBUG] SetCdSpeed2x成功");
+          setCdSpeed = true;
         } else {
-          setSpeed = false;
-          //Serial.println("[DEBUG] SetCdSpeed2x失敗");
+          setCdSpeed = false;
         }
       }
       if (completedCommand == ScsiCommand::Inquiry && commandPassed) {
@@ -1431,17 +1437,29 @@ static void startScsiCommand(ScsiCommand command) {
     cbw.commandLength = 12;  // 12バイトCDB
     scsiDataLength = 0;      // SET CD SPEEDは追加データ転送なし（コマンドのみ）
     cbw.command[0] = 0xBB;   // 0: Opcode: SET CD SPEED
-    cbw.command[1] = 0x00;   // 1: Reserved
     cbw.command[2] = 0x01;   // 2-3: Read Speed (0x0160 = 352) -> 2倍速
     cbw.command[3] = 0x60;
-    cbw.command[4] = 0x00;  // 4-5: Write Speed 指定なし
+    cbw.command[4] = 0x00;   // 4-5: Write Speed 指定なし
     cbw.command[5] = 0x00;
-    cbw.command[6] = 0x00;  // 6-7: Reserved
-    cbw.command[7] = 0x00;
-    cbw.command[8] = 0x00;  // 8-9: Reserved
-    cbw.command[9] = 0x00;
-    cbw.command[10] = 0x00;  // 10-11: Control / Reserved
-    cbw.command[11] = 0x00;
+  } else if (command == ScsiCommand::Unlock) {
+     Serial.println("[DEBUG] Unlock実行");
+    cbw.commandLength = 6;   // 6バイトCDB
+    scsiDataLength = 0;      // PREVENT ALLOW MEDIUM REMOVALは追加データ転送なし（コマンドのみ）
+    cbw.command[0] = 0x1E;   // 0: Opcode: PREVENT ALLOW MEDIUM REMOVAL
+  } else if (command == ScsiCommand::TrayOpen) {
+     Serial.println("[DEBUG] TrayOpen実行");
+    cbw.commandLength = 6;   // 6バイトCDB
+    scsiDataLength = 0;      // START STOP UNITは追加データ転送なし（コマンドのみ）
+    cbw.command[0] = 0x1B;   // 0: Opcode: START STOP UNIT
+    cbw.command[1] = 0x00;   // 1: Immed (0: 完了まで待機 / 1: 即座にステータスを返す)
+    cbw.command[4] = 0x02;   // LoEj = 1, Start = 0（トレイの排出 / イジェクト）
+  } else if (command == ScsiCommand::TrayClose) {
+     Serial.println("[DEBUG] TrayClose実行");
+    cbw.commandLength = 6;   // 6バイトCDB
+    scsiDataLength = 0;      // START STOP UNITは追加データ転送なし（コマンドのみ）
+    cbw.command[0] = 0x1B;   // 0: Opcode: START STOP UNIT
+    cbw.command[1] = 0x00;   // 1: Immed (0: 完了まで待機 / 1: 即座にステータスを返す)
+    cbw.command[4] = 0x03;   // LoEj = 1, Start = 1（トレイの排出 / イジェクト）
   } else {
     cbw.commandLength = 12;
     scsiDataLength = 2352;
@@ -1645,6 +1663,7 @@ static UiButton uiButtons[] = {
   { BUTTON_DOWN_PIN, true, true, 0, 0, 0, false, false, false, false },
   { BUTTON_ACTION_PIN, true, true, 0, 0, 0, false, false, false, false },
   { BUTTON_MODE_PIN, true, true, 0, 0, 0, false, false, false, false },
+  { BUTTON_EJECT_PIN, true, true, 0, 0, 0, false, false, false, false },
 };
 
 static void updateButton(UiButton &button) {
@@ -1805,6 +1824,8 @@ static void createCddbLookupTask(void) {
 }
 
 static void handleUiButtons() {
+  static uint32_t prevMillis;
+
   for (UiButton &button : uiButtons) {
     updateButton(button);
   }
@@ -1812,6 +1833,7 @@ static void handleUiButtons() {
   UiButton &down = uiButtons[1];
   UiButton &action = uiButtons[2];
   UiButton &mode = uiButtons[3];
+  UiButton &eject = uiButtons[4];
 
   if (uiMode == UiMode::Cddb && cddbCandidatesReady && cddbCandidateCount > 0) {
     if (deleteDiskInfoProcessing == true) {
@@ -1844,6 +1866,24 @@ static void handleUiButtons() {
 
   if (uiMode == UiMode::Track && action.repeatEvent && !userStopRequested) {
     stopPlayback();
+  }
+
+  if (eject.pressEvent) {
+    Serial.printf("[DEBUG] playerStatus: %d\n", playerStatus);
+    if (playerStatus == PlayerStatus::Stopped || playerStatus == PlayerStatus::WaitingDisc) {
+      lcd.setCursor(0, 0);
+      lcd.print("TRAY CLOSE      ");
+      delay(2000);
+      scheduleScsiCommand(ScsiCommand::TrayClose, 0);
+      playerStatus = PlayerStatus::CheckingDisc;
+    } else {
+      stopPlayback();
+      lcd.setCursor(0, 0);
+      lcd.print("TRAY OPEN       ");
+      delay(2000);
+      scheduleScsiCommand(ScsiCommand::TrayOpen, 0);
+      isOpenningTray = true;
+    } 
   }
 
   if (uiMode == UiMode::Track) {
@@ -2010,17 +2050,23 @@ static void drawUi() {
   char line[24];
 
   const PlayerStatus status = playerStatus;
-  if (status == PlayerStatus::WaitingDrive || status == PlayerStatus::CheckingDisc || status == PlayerStatus::WaitingDisc || status == PlayerStatus::SpinningUp || status == PlayerStatus::ReadingToc || status == PlayerStatus::Buffering || status == PlayerStatus::Error) {
+  if (status == PlayerStatus::WaitingDrive || status == PlayerStatus::CheckingDisc || 
+    status == PlayerStatus::WaitingDisc || status == PlayerStatus::SpinningUp ||
+    status == PlayerStatus::ReadingToc || status == PlayerStatus::Buffering || 
+    status == PlayerStatus::Error || isOpenningTray) {
     const char *statusText = "PLEASE WAIT     ";
     switch (status) {
       case PlayerStatus::WaitingDrive: statusText = "WAITING DRIVE   "; break;
-      case PlayerStatus::CheckingDisc: statusText = "CHECKING DISC   "; break;
-      case PlayerStatus::WaitingDisc: statusText = "NO DISC         "; break;
+      case PlayerStatus::CheckingDisc: statusText = "CHECKING DISC    "; break;
+      case PlayerStatus::WaitingDisc: statusText = "NO DISC         "; isOpenningTray = false; break;
       case PlayerStatus::SpinningUp: statusText = "SPINNING UP     "; break;
       case PlayerStatus::ReadingToc: statusText = "READING TOC     "; break;
       case PlayerStatus::Buffering: statusText = "BUFFERING AUDIO "; break;
       case PlayerStatus::Error: statusText = "ERROR           "; break;
       default: break;
+    }
+    if (isOpenningTray) {
+      statusText = "OPENNING TRAY   "; 
     }
     lcd.setCursor(0, 0);
     lcd.print(statusText);
