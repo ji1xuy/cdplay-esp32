@@ -2,7 +2,7 @@
 //cdplay-esp32
 //https://github.com/darekasan/cdplay-esp32
 #define PRGNAME "cdplay-esp32"
-#define VERSION "ver.20261218.04"
+#define VERSION "ver.20261219.00"
 
 /*
 ・ハードウェア
@@ -1809,18 +1809,6 @@ static void requestRelativeSeek(int32_t sectors) {
     startScsiCommand(ScsiCommand::ReadCd);
   }
 }
-static void createCddbLookupTask(void) {
-  // タイトル情報を再検索
-  cddbMetadataReady = false;  //これを入れないと再検索中に♪マークが点滅しない
-  Serial.println("[DEBUG] タイトル情報を再検索");
-  cddbLookupRequested = false;
-  cddbLookupRunning = true;
-  if (xTaskCreate(cddbLookupTask, "cddb", 12288, nullptr, 1, nullptr) != pdPASS) {
-    cddbLookupRunning = false;
-    cddbLookupRequested = true;
-    Serial.println("CDDB: could not start lookup task.");
-  }
-}
 
 static void handleUiButtons() {
   static uint32_t prevMillis;
@@ -1841,7 +1829,7 @@ static void handleUiButtons() {
         if (deleteDiskInfo(mbdbDiscId.c_str()) == true) {
           mbdbDiscIdSaved = false;
           // タイトル情報を再検索
-          createCddbLookupTask();
+          requestCddbLookup();
         }
         deleteDiskInfoProcessing = false;
         uiMode = UiMode::Track;
@@ -1963,7 +1951,7 @@ static void handleUiButtons() {
       if (action.releaseEvent && !action.longUsed) {
         //ACTIONボタン短押し
         // タイトル情報を再検索
-        createCddbLookupTask();
+        requestCddbLookup();
         uiMode = UiMode::Track;
       }
     }
