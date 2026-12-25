@@ -207,7 +207,8 @@ CddbStatus fetchMusicBrainzCDInfo(const String discId, const uint8_t firstTrack,
 
   http.begin(client, url);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  http.setUserAgent(PRGNAME " (" MAILADDRESS ")");
+  String userAgent = String(PRGNAME) + " (" + MAILADDRESS + ")";
+  http.setUserAgent(userAgent);
 
   Serial.println("MusicBrainzへリクエスト中 (Disc ID)...");
   Serial.println(url);
@@ -231,7 +232,7 @@ CddbStatus fetchMusicBrainzCDInfo(const String discId, const uint8_t firstTrack,
 
     http.begin(client, url);
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    http.setUserAgent(PRGNAME " (" MAILADDRESS ")");
+    http.setUserAgent(userAgent);
     Serial.println("MusicBrainzへリクエスト中 (TOC)...");
     Serial.println(url);
     httpCode = http.GET();
