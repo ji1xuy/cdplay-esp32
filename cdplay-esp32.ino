@@ -1,8 +1,8 @@
 //このコードの引用元
 //cdplay-esp32
 //https://github.com/darekasan/cdplay-esp32
-#define PRGNAME "cdplay-esp32"
-#define VERSION "ver.20261219.00"
+static constexpr char PRGNAME[] = "cdplay-esp32";
+static constexpr char VERSION[] = "ver.20261221.00";
 
 /*
 ・ハードウェア
@@ -83,8 +83,9 @@ Wi-Fi接続状態表示　(Wi-Fiアイコン):接続済　_:未接続
  2倍速設定してから発生なし
 */
 
-#include "title_db.h"
 #include <Arduino.h>
+#include "usb/usb_host.h"
+#include "title_db.h"
 
 #include <LiquidCrystal.h>
 #define LCD_JAPANESE 0x00
@@ -355,7 +356,7 @@ uint8_t underbar[] = {
 #include <Wire.h>
 #include "secrets.h"
 #include "freertos/stream_buffer.h"
-#include "usb/usb_host.h"
+//#include "usb/usb_host.h"
 
 // Step 9: treat the audio area as one continuous stream. TOC entries are used
 // only for seeking and for announcing track-number changes during playback.
@@ -1451,14 +1452,14 @@ static void startScsiCommand(ScsiCommand command) {
     scsiDataLength = 0;      // START STOP UNITは追加データ転送なし（コマンドのみ）
     cbw.command[0] = 0x1B;   // 0: Opcode: START STOP UNIT
     cbw.command[1] = 0x00;   // 1: Immed (0: 完了まで待機 / 1: 即座にステータスを返す)
-    cbw.command[4] = 0x02;   // LoEj = 1, Start = 0（トレイの排出 / イジェクト）
+    cbw.command[4] = 0x02;   // 4: LoEj = 1, Start = 0（トレイの排出 / イジェクト）
   } else if (command == ScsiCommand::TrayClose) {
      Serial.println("[DEBUG] TrayClose実行");
     cbw.commandLength = 6;   // 6バイトCDB
     scsiDataLength = 0;      // START STOP UNITは追加データ転送なし（コマンドのみ）
     cbw.command[0] = 0x1B;   // 0: Opcode: START STOP UNIT
     cbw.command[1] = 0x00;   // 1: Immed (0: 完了まで待機 / 1: 即座にステータスを返す)
-    cbw.command[4] = 0x03;   // LoEj = 1, Start = 1（トレイの排出 / イジェクト）
+    cbw.command[4] = 0x03;   // 4: LoEj = 1, Start = 1（トレイの排出 / イジェクト）
   } else {
     cbw.commandLength = 12;
     scsiDataLength = 2352;
@@ -1862,15 +1863,14 @@ static void handleUiButtons() {
       lcd.print("TRAY CLOSE      ");
       delay(2000);
       scheduleScsiCommand(ScsiCommand::TrayClose, 0);
-      playerStatus = PlayerStatus::CheckingDisc;
     } else {
       stopPlayback();
       lcd.setCursor(0, 0);
       lcd.print("TRAY OPEN       ");
       delay(2000);
       scheduleScsiCommand(ScsiCommand::TrayOpen, 0);
-      playerStatus = PlayerStatus::CheckingDisc;
     } 
+    playerStatus = PlayerStatus::CheckingDisc;
   }
 
   if (uiMode == UiMode::Track) {
